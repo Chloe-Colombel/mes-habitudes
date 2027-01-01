@@ -56,4 +56,45 @@ resume(){const y=month.getFullYear(),m=month.getMonth(),n=new Date(y,m+1,0).getD
  <div class="stats"><div><b>${streak()} 🔥</b>jours de suite</div><div><b>${avg}%</b>moyenne</div><div><b>${days.filter(d=>score(d)==100).length} ⭐</b>parfaits</div></div><br>
  <div class="cal">${[..."LMMJVSD"].map(x=>`<p>${x}</p>`).join("")}${"<span></span>".repeat(off)}${days.map((d,i)=>`<button class="${level(score(d))} ${d==today?"today":""}" data-day="${d}" ${d>today?"disabled":""}>${i+1}</button>`).join("")}</div>
  <div class="legend"><span><i class="l1"></i>1–33 %</span><span><i class="l2"></i>34–66 %</span><span><i class="l3"></i>67–99 %</span><span><i class="l4"></i>100 %</span></div>
- <h2>Les mois de ${y}</h2>
+ <h2>Les mois de ${y}</h2><div class="months">${[...Array(12)].map((_,k)=>{const t=[...Array(new Date(y,k+1,0).getDate())].map((_,i)=>iso(new Date(y,k,i+1))).filter(d=>data.days[d]?.done.length);const p=t.length?Math.round(t.reduce((s,d)=>s+score(d),0)/t.length):0;return `<button class="${level(p)}" data-goto="${k}">${new Date(y,k,1).toLocaleDateString("fr-FR",{month:"short"})}<br><small>${t.length?p+"%":"–"}</small></button>`}).join("")}</div>`},
+objectifs(){const mine=active(today);
+ return `<div class="hero"><h2 style="margin:0">Mes objectifs (${mine.length})</h2>Touche une idée pour l’ajouter ou la retirer</div>
+ <h2>Créer le mien</h2><input id="name" placeholder="Ex. : Arroser les plantes" maxlength="50"><input id="emoji" placeholder="Emoji (facultatif)" maxlength="8">
+ <select id="cat">${Object.keys(CATS).map(c=>`<option>${c}</option>`).join("")}</select><button class="main" data-create>Ajouter mon objectif</button>
+ <h2>Actifs</h2><p>Touche un objectif pour le régler.</p>${mine.map(h=>editing==h.id?editor(h):`<div class="row"><button class="habit" style="--c:${h.c}" data-set="${h.id}"><i>${esc(h.e)}</i><span>${esc(h.n)}<small>${esc([cfg(h,today).q,freq(cfg(h,today))].filter(Boolean).join(" · "))}</small></span>⚙️</button><button data-remove="${h.id}" aria-label="Retirer">✕</button></div>`).join("")||"<p>Aucun pour l’instant.</p>"}
+ ${Object.entries(CATS).map(([cat,[c,list]])=>`<h2>${cat}</h2><div class="chips">${list.map(s=>{const i=s.indexOf(" "),n=s.slice(i+1),h=mine.find(x=>x.n==n);return `<button class="${h?"on":""}" style="--c:${c}" ${h?`data-remove="${h.id}"`:`data-add="${s}" data-c="${c}"`}>${s}</button>`}).join("")}</div>`).join("")}
+ <h2>Sauvegarde</h2><p>Tes données restent sur cet appareil. Exporte-les de temps en temps.</p><button class="main" data-export>Exporter mes données</button><p style="margin-top:12px">Restaurer une sauvegarde :</p><input type="file" id="import" accept=".json">`}
+};
+function render(){app.innerHTML=views[tab]();document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("on",b.dataset.tab==tab))}
+function add(e,n,c){editing=Date.now().toString(36)+Math.random().toString(36).slice(2,5);data.habits.push({id:editing,e,n,c,from:today})}
+
+document.addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;const d=b.dataset;
+ if(d.wd){b.classList.toggle("on");return}
+ if(d.set)editing=d.set;
+ else if(d.save){const h=data.habits.find(x=>x.id==d.save),mode=document.getElementById("mode").value;
+  const days=[...document.querySelectorAll("#days .on")].map(x=>+x.dataset.wd);
+  if(mode=="days"&&!days.length)return alert("Choisis au moins un jour.");
+  h.v=(h.v||[]).filter(x=>x.from<today);
+  h.v.push({from:today,q:document.getElementById("q").value.trim(),days:mode=="days"?days:null,w:mode=="w"?Math.min(6,Math.max(1,+document.getElementById("times").value||1)):0});
+  editing=null}
+ else if(d.tab){tab=d.tab;if(tab=="jour")day=today;scrollTo(0,0)}
+ else if(d.check){const e=edit(day),i=e.done.indexOf(d.check);i<0?e.done.push(d.check):e.done.splice(i,1);navigator.vibrate?.(20)}
+ else if(d.mood)edit(day).mood=+d.mood;
+ else if(d.move){const x=date(day);x.setDate(x.getDate()+ +d.move);if(iso(x)<=today)day=iso(x)}
+ else if(d.month)month=new Date(month.getFullYear(),month.getMonth()+ +d.month,1,12);
+ else if(d.goto)month=new Date(month.getFullYear(),+d.goto,1,12);
+ else if(d.day){day=d.day;tab="jour";scrollTo(0,0)}
+ else if(d.add){const i=d.add.indexOf(" ");add(d.add.slice(0,i),d.add.slice(i+1),d.c)}
+ else if(d.remove){const h=data.habits.find(x=>x.id==d.remove);h.to=today}
+ else if("create" in d){const n=document.getElementById("name").value.trim();if(!n)return document.getElementById("name").focus();add(document.getElementById("emoji").value.trim()||"⭐",n,CATS[document.getElementById("cat").value][0])}
+ else if("export" in d){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));a.download=`habitudes-${today}.json`;a.click();return}
+ save();render();
+ if(d.add||"create" in d)document.querySelector(".editor")?.scrollIntoView({block:"center"})});
+document.addEventListener("input",e=>{if(e.target.id=="note"){edit(day).note=e.target.value;save()}});
+document.addEventListener("change",async e=>{if(e.target.id=="mode"){document.getElementById("days").hidden=e.target.value!="days";document.getElementById("times").hidden=e.target.value!="w"}
+ if(e.target.id!="import")return;
+ try{const x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x.habits)||!x.days)throw 0;
+ if(confirm("Remplacer les données actuelles ?")){data=x;save();render()}}catch(err){alert("Ce fichier n’est pas une sauvegarde valide.")}});
+document.addEventListener("visibilitychange",()=>{const now=iso(new Date());if(!document.hidden&&now!=today){today=day=now;month=date(now);render()}});
+render();
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
